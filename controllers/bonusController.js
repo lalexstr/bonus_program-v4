@@ -1,5 +1,7 @@
 const User = require('../models/user');
+const Transaction = require('../models/transaction');
 const { Op } = require('sequelize');
+const sequelize = require('../config/database');
 
 // Правила начисления и списания бонусов
 const BONUS_RULES = {
@@ -11,10 +13,12 @@ const BONUS_RULES = {
  * Начисление бонусов за покупку по QR-коду
  */
 const addPurchaseBonus = async (req, res) => {
+  const t = await sequelize.transaction();
   try {
     const { qrCode, amount } = req.body;
 
     if (!qrCode || !amount || amount <= 0) {
+      await t.rollback();
       return res.status(400).json({ 
         message: 'Необходимо указать QR-код пользователя и корректную сумму покупки' 
       });
@@ -26,12 +30,14 @@ const addPurchaseBonus = async (req, res) => {
     });
 
     if (!user) {
+      await t.rollback();
       return res.status(404).json({ 
         message: 'Пользователь с таким QR-кодом не найден' 
       });
     }
 
     if (user.is_blocked) {
+      await t.rollback();
       return res.status(403).json({ 
         message: 'Аккаунт пользователя заблокирован' 
       });
@@ -41,13 +47,23 @@ const addPurchaseBonus = async (req, res) => {
     const bonusAmount = Math.ceil(amount * (BONUS_RULES.PURCHASE_PERCENT / 100));
 
     // Обновляем баланс пользователя
-    await user.increment('bonus_balance', { by: bonusAmount });
-    await user.reload();
+    const newBalance = user.bonus_balance + bonusAmount;
+    await user.update({ bonus_balance: newBalance }, { transaction: t });
 
+    // Создаем запись о транзакции
+    await Transaction.create({
+      userId: user.id,
+      type: 'CREDIT',
+      amount: bonusAmount,
+      description: `Начисление ${BONUS_RULES.PURCHASE_PERCENT}% от покупки на сумму ${amount}`,
+      balance: newBalance
+    }, { transaction: t });
+
+    await t.commit();
     res.json({
       message: 'Бонусы успешно начислены',
       bonusAdded: bonusAmount,
-      currentBalance: user.bonus_balance,
+      currentBalance: newBalance,
       details: {
         purchaseAmount: amount,
         bonusPercent: BONUS_RULES.PURCHASE_PERCENT
@@ -55,6 +71,7 @@ const addPurchaseBonus = async (req, res) => {
     });
 
   } catch (error) {
+    await t.rollback();
     console.error('Error adding purchase bonus:', error);
     res.status(500).json({ 
       message: 'Ошибка при начислении бонусов', 
@@ -127,10 +144,12 @@ const calculateRedeemOptions = async (req, res) => {
  * Списание бонусов
  */
 const redeemBonus = async (req, res) => {
+  const t = await sequelize.transaction();
   try {
     const { qrCode, amount, redeemAmount } = req.body;
 
     if (!qrCode || !amount || amount <= 0 || redeemAmount === undefined) {
+      await t.rollback();
       return res.status(400).json({ 
         message: 'Необходимо указать QR-код пользователя, сумму покупки и сумму списания' 
       });
@@ -138,16 +157,19 @@ const redeemBonus = async (req, res) => {
 
     // Поиск пользователя по QR-коду
     const user = await User.findOne({ 
-      where: { qr_code: qrCode }
+      where: { qr_code: qrCode },
+      transaction: t
     });
 
     if (!user) {
+      await t.rollback();
       return res.status(404).json({ 
         message: 'Пользователь с таким QR-кодом не найден' 
       });
     }
 
     if (user.is_blocked) {
+      await t.rollback();
       return res.status(403).json({ 
         message: 'Аккаунт пользователя заблокирован' 
       });
@@ -155,6 +177,7 @@ const redeemBonus = async (req, res) => {
 
     // Проверяем, достаточно ли бонусов
     if (redeemAmount > user.bonus_balance) {
+      await t.rollback();
       return res.status(400).json({ 
         message: 'Недостаточно бонусов для списания' 
       });
@@ -163,19 +186,30 @@ const redeemBonus = async (req, res) => {
     // Проверяем, не превышает ли сумма списания 40% от суммы покупки
     const maxPossibleRedeemAmount = Math.floor(amount * (BONUS_RULES.MAX_REDEEM_PERCENT / 100));
     if (redeemAmount > maxPossibleRedeemAmount) {
+      await t.rollback();
       return res.status(400).json({ 
         message: `Сумма списания не может превышать ${BONUS_RULES.MAX_REDEEM_PERCENT}% от суммы покупки` 
       });
     }
 
     // Списываем бонусы
-    await user.decrement('bonus_balance', { by: redeemAmount });
-    await user.reload();
+    const newBalance = user.bonus_balance - redeemAmount;
+    await user.update({ bonus_balance: newBalance }, { transaction: t });
 
+    // Создаем запись о транзакции
+    await Transaction.create({
+      userId: user.id,
+      type: 'DEBIT',
+      amount: redeemAmount,
+      description: `Списание бонусов при покупке на сумму ${amount}`,
+      balance: newBalance
+    }, { transaction: t });
+
+    await t.commit();
     res.json({
       message: 'Бонусы успешно списаны',
       bonusRedeemed: redeemAmount,
-      currentBalance: user.bonus_balance,
+      currentBalance: newBalance,
       finalPurchaseAmount: amount - redeemAmount,
       details: {
         originalAmount: amount,
@@ -185,6 +219,7 @@ const redeemBonus = async (req, res) => {
     });
 
   } catch (error) {
+    await t.rollback();
     console.error('Error redeeming bonus:', error);
     res.status(500).json({ 
       message: 'Ошибка при списании бонусов', 
@@ -228,10 +263,54 @@ const getBalance = async (req, res) => {
   }
 };
 
+/**
+ * Получение истории операций для пользователя
+ */
+const getTransactionHistory = async (req, res) => {
+  try {
+    const { qrCode } = req.params;
+    const { page = 1, limit = 10 } = req.query;
+    
+    // Находим пользователя по QR-коду
+    const user = await User.findOne({
+      where: { qr_code: qrCode }
+    });
+
+    if (!user) {
+      return res.status(404).json({ 
+        message: 'Пользователь с таким QR-кодом не найден' 
+      });
+    }
+
+    const offset = (page - 1) * limit;
+    
+    const transactions = await Transaction.findAndCountAll({
+      where: { userId: user.id },
+      order: [['createdAt', 'DESC']],
+      limit: parseInt(limit),
+      offset: parseInt(offset)
+    });
+
+    res.json({
+      transactions: transactions.rows,
+      total: transactions.count,
+      currentPage: parseInt(page),
+      totalPages: Math.ceil(transactions.count / limit)
+    });
+  } catch (error) {
+    console.error('Error getting transaction history:', error);
+    res.status(500).json({ 
+      message: 'Ошибка при получении истории операций', 
+      error: error.message 
+    });
+  }
+};
+
 module.exports = {
   addPurchaseBonus,
   calculateRedeemOptions,
   redeemBonus,
   getBalance,
+  getTransactionHistory,
   BONUS_RULES
 };

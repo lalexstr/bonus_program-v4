@@ -7,6 +7,7 @@ const PasswordReset = require('./models/passwordReset');
 const authRoutes = require('./routes/authRoutes');
 const passwordResetRoutes = require('./routes/passwordResetRoutes');
 const bonusRoutes = require('./routes/bonusRoutes');
+const adminRoutes = require('./routes/adminRoutes');
 
 const app = express();
 
@@ -15,9 +16,10 @@ app.use(cors());
 app.use(express.json());
 
 // Routes
-app.use('/api/auth', authRoutes);
-app.use('/api/password-reset', passwordResetRoutes);
-app.use('/api/bonus', bonusRoutes);
+app.use('/auth', authRoutes);
+app.use('/bonus', bonusRoutes);
+app.use('/admin', adminRoutes);
+app.use('/password-reset', passwordResetRoutes);
 
 app.get('/', (req, res) => {
   res.json({ message: 'Welcome to Bonus System API' });
@@ -34,36 +36,54 @@ const PORT = process.env.PORT || 3000;
 // Вывод доступных эндпоинтов
 console.log('\nДоступные эндпоинты:');
 console.log('====================');
+
 console.log('Аутентификация:');
-console.log(`POST http://localhost:${PORT}/api/auth/register - Регистрация нового пользователя`);
-console.log(`POST http://localhost:${PORT}/api/auth/login - Вход в систему`);
+console.log(`POST http://localhost:${PORT}/auth/register - Регистрация нового пользователя`);
+console.log(`POST http://localhost:${PORT}/auth/login - Вход в систему`);
 
 console.log('\nВосстановление пароля:');
-console.log(`POST http://localhost:${PORT}/api/password-reset/request - Запрос на восстановление пароля`);
-console.log(`POST http://localhost:${PORT}/api/password-reset/verify - Проверка кода восстановления`);
-console.log(`POST http://localhost:${PORT}/api/password-reset/reset - Установка нового пароля`);
+console.log(`POST http://localhost:${PORT}/password-reset/request - Запрос на восстановление пароля`);
+console.log(`POST http://localhost:${PORT}/password-reset/verify - Проверка кода восстановления`);
+console.log(`POST http://localhost:${PORT}/password-reset/reset - Установка нового пароля`);
 
 console.log('\nУправление бонусами:');
-console.log(`POST http://localhost:${PORT}/api/bonus/add - Начисление бонусов по QR-коду (20% от суммы покупки)`);
-console.log(`POST http://localhost:${PORT}/api/bonus/calculate-redeem - Расчёт возможного списания бонусов (до 40% от суммы)`);
-console.log(`POST http://localhost:${PORT}/api/bonus/redeem - Списание бонусов`);
-console.log(`GET http://localhost:${PORT}/api/bonus/balance/:qrCode - Получение баланса бонусов по QR-коду`);
+console.log(`POST http://localhost:${PORT}/bonus/add - Начисление бонусов по QR-коду (20% от суммы покупки)`);
+console.log(`POST http://localhost:${PORT}/bonus/calculate-redeem - Расчёт возможного списания бонусов (до 40% от суммы)`);
+console.log(`POST http://localhost:${PORT}/bonus/redeem - Списание бонусов`);
+console.log(`GET http://localhost:${PORT}/bonus/balance/:qrCode - Получение баланса бонусов по QR-коду`);
+console.log(`GET http://localhost:${PORT}/bonus/history/:qrCode - Получение истории операций пользователя`);
 
-console.log('\nПримеры использования:');
-console.log('\n1. Начисление бонусов:');
-console.log(`POST http://localhost:${PORT}/api/bonus/add`);
-console.log('Body: { "qrCode": "код_пользователя", "amount": 1000 }');
-console.log('Result: Начислится 200 бонусов (20% от 1000)');
+console.log('\nУправление пользователями (только для суперадмина):');
+console.log(`POST http://localhost:${PORT}/admin/users/change-role - Изменение роли пользователя`);
+console.log(`POST http://localhost:${PORT}/admin/users/toggle-block - Блокировка/разблокировка пользователя`);
+console.log(`GET http://localhost:${PORT}/admin/users/admins - Получение списка администраторов`);
+console.log(`POST http://localhost:${PORT}/admin/bonus/add-to-all - Массовое начисление бонусов всем пользователям`);
+
+console.log('\nПримеры запросов:');
+
+console.log('\n1. Начисление бонусов по QR:');
+console.log(`POST http://localhost:${PORT}/bonus/add`);
+
 
 console.log('\n2. Расчёт возможного списания:');
-console.log(`POST http://localhost:${PORT}/api/bonus/calculate-redeem`);
-console.log('Body: { "qrCode": "код_пользователя", "amount": 1000 }');
-console.log('Result: Максимально возможная сумма списания 400 (40% от 1000)');
+console.log(`POST http://localhost:${PORT}/bonus/calculate-redeem`);
+
 
 console.log('\n3. Списание бонусов:');
-console.log(`POST http://localhost:${PORT}/api/bonus/redeem`);
-console.log('Body: { "qrCode": "код_пользователя", "amount": 1000, "redeemAmount": 400 }');
-console.log('Result: Спишется 400 бонусов, итоговая сумма к оплате: 600');
+console.log(`POST http://localhost:${PORT}/bonus/redeem`);
+
+
+console.log('\n4. Изменение роли пользователя (суперадмин):');
+console.log(`POST http://localhost:${PORT}/admin/users/change-role`);
+
+
+console.log('\n5. Блокировка пользователя (суперадмин):');
+console.log(`POST http://localhost:${PORT}/admin/users/toggle-block`);
+
+
+console.log('\n6. Массовое начисление бонусов (суперадмин):');
+console.log(`POST http://localhost:${PORT}/admin/bonus/add-to-all`);
+
 
 // Синхронизация базы данных и запуск сервера
 sequelize.sync() // Убрали force: true, чтобы сохранять данные между перезапусками

@@ -15,4 +15,7 @@ router.post('/redeem', authenticateToken, isAdmin, bonusController.redeemBonus);
 // Маршрут для проверки баланса по QR-коду (доступен авторизованным пользователям)
 router.get('/balance/:qrCode', authenticateToken, bonusController.getBalance);
 
+// Маршрут для получения истории операций по QR-коду (доступен авторизованным пользователям)
+router.get('/history/:qrCode', authenticateToken, bonusController.getTransactionHistory);
+
 module.exports = router; 
