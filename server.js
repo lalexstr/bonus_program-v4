@@ -8,6 +8,7 @@ const authRoutes = require('./routes/authRoutes');
 const passwordResetRoutes = require('./routes/passwordResetRoutes');
 const bonusRoutes = require('./routes/bonusRoutes');
 const adminRoutes = require('./routes/adminRoutes');
+const { authenticateToken } = require('./middleware/authMiddleware');
 
 const app = express();
 
@@ -17,8 +18,8 @@ app.use(express.json());
 
 // Routes
 app.use('/auth', authRoutes);
-app.use('/bonus', bonusRoutes);
-app.use('/admin', adminRoutes);
+app.use('/bonus', authenticateToken, bonusRoutes);
+app.use('/admin', authenticateToken, adminRoutes);
 app.use('/password-reset', passwordResetRoutes);
 
 app.get('/', (req, res) => {
@@ -28,7 +29,10 @@ app.get('/', (req, res) => {
 // Error handling middleware
 app.use((err, req, res, next) => {
   console.error(err.stack);
-  res.status(500).json({ message: 'Something went wrong!' });
+  res.status(500).json({
+    message: 'Внутренняя ошибка сервера',
+    error: process.env.NODE_ENV === 'development' ? err.message : undefined
+  });
 });
 
 const PORT = process.env.PORT || 3000;

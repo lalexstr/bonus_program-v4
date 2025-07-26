@@ -1,7 +1,6 @@
-const User = require('../models/user');
-const Transaction = require('../models/transaction');
-const { Op } = require('sequelize');
-const sequelize = require('../config/database');
+const { User, Transaction } = require('../models')
+const sequelize = require('../config/database')
+const { Op } = require('sequelize')
 
 /**
  * Изменение роли пользователя
@@ -198,9 +197,49 @@ const addBonusToAllUsers = async (req, res) => {
   }
 };
 
+/**
+ * Поиск пользователей по имени
+ */
+const searchUsers = async (req, res) => {
+  try {
+    const { name } = req.query
+
+    if (!name || name.trim().length < 2) {
+      return res.status(400).json({
+        message: 'Введите не менее 2 символов для поиска'
+      })
+    }
+
+    const users = await User.findAll({
+      where: {
+        name: {
+          [Op.like]: `%${name}%`
+        },
+        role: {
+          [Op.ne]: 'super_admin'
+        }
+      },
+      attributes: ['id', 'name', 'email', 'role', 'is_blocked'],
+      limit: 10
+    })
+    res.json({
+      users,
+      total: users.length
+    })
+
+  } catch (error) {
+    console.error('Error searching users:', error)
+    res.status(500).json({
+      message: 'Ошибка при поиске пользователей',
+      error: error.message
+    })
+  }
+}
+
 module.exports = {
   changeUserRole,
   toggleUserBlock,
   getAdminsList,
-  addBonusToAllUsers
+  addBonusToAllUsers,
+  searchUsers // Добавляем новый метод
 }; 

@@ -1,21 +1,18 @@
 const express = require('express');
 const router = express.Router();
 const adminController = require('../controllers/adminController');
-const { authenticateToken, isSuperAdmin } = require('../middleware/authMiddleware');
+const authMiddleware = require('../middleware/authMiddleware');
 
-// Защищаем все маршруты middleware аутентификации и проверкой на суперадмина
-router.use(authenticateToken, isSuperAdmin);
+// Проверяем права суперадмина для всех маршрутов
+router.use(authMiddleware.requireSuperAdmin);
 
-// Изменение роли пользователя
+// Управление пользователями
 router.post('/users/change-role', adminController.changeUserRole);
-
-// Блокировка/разблокировка пользователя
 router.post('/users/toggle-block', adminController.toggleUserBlock);
-
-// Получение списка администраторов
 router.get('/users/admins', adminController.getAdminsList);
+router.get('/users/search', adminController.searchUsers); // Добавляем новый маршрут
 
-// Массовое начисление бонусов
+// Массовые операции
 router.post('/bonus/add-to-all', adminController.addBonusToAllUsers);
 
 module.exports = router; 

@@ -1,14 +1,13 @@
-const express = require('express');
-const router = express.Router();
-const authController = require('../controllers/authController');
-const { authenticateToken, isAdmin, isSuperAdmin } = require('../middleware/authMiddleware');
+const express = require('express')
+const router = express.Router()
+const authController = require('../controllers/authController')
+const { authenticateToken } = require('../middleware/authMiddleware')
 
-// Публичные маршруты
-router.post('/register', authController.register);
-router.post('/login', authController.login);
+// Регистрация и вход
+router.post('/register', authController.register)
+router.post('/login', authController.login)
 
-// Защищенные маршруты
-router.get('/users', authenticateToken, isAdmin, authController.getAllUsers);
-router.put('/users/role', authenticateToken, isSuperAdmin, authController.changeUserRole);
+// Проверка токена и получение данных пользователя
+router.get('/me', authenticateToken, authController.getCurrentUser)
 
-module.exports = router;
+module.exports = router
