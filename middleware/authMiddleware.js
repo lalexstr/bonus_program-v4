@@ -15,6 +15,17 @@ const authenticateToken = async (req, res, next) => {
     // Получаем актуальные данные пользователя из базы
     const user = await User.findByPk(decoded.id)
     
+    // Отладочная информация
+    console.log('=== DEBUG authenticateToken ===')
+    console.log('Decoded token:', decoded)
+    console.log('User from DB:', user ? {
+      id: user.id,
+      email: user.email,
+      role: user.role,
+      is_blocked: user.is_blocked
+    } : 'null')
+    console.log('==============================')
+    
     if (!user) {
       return res.status(401).json({ message: 'Пользователь не найден' })
     }
@@ -42,7 +53,18 @@ const requireAdmin = async (req, res, next) => {
     return res.status(401).json({ message: 'Требуется аутентификация' })
   }
 
+  // Отладочная информация
+  console.log('=== DEBUG requireAdmin ===')
+  console.log('User ID:', req.user.id)
+  console.log('User email:', req.user.email)
+  console.log('User role:', req.user.role)
+  console.log('User role type:', typeof req.user.role)
+  console.log('Is admin?:', req.user.role === 'admin')
+  console.log('Is super_admin?:', req.user.role === 'super_admin')
+  console.log('=========================')
+
   if (req.user.role !== 'admin' && req.user.role !== 'super_admin') {
+    console.log('Access denied for user:', req.user.email, 'with role:', req.user.role)
     return res.status(403).json({ message: 'Требуются права администратора' })
   }
 

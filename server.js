@@ -18,7 +18,7 @@ app.use(express.json());
 
 // Routes
 app.use('/auth', authRoutes);
-app.use('/bonus', authenticateToken, bonusRoutes);
+app.use('/bonus', bonusRoutes);
 app.use('/admin', authenticateToken, adminRoutes);
 app.use('/password-reset', passwordResetRoutes);
 
